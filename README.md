@@ -1,19 +1,31 @@
-# Hvy_3d — Heavy Hunyuan3D-2.1 (3.3B) CPU Factory
+# Hvy_3d — Stability AI SPAR3D (Textured PBR) CPU Factory
 
-Separate experimental 3D factory running the heavy **`tencent/Hunyuan3D-2.1`** (`3.3B`, `6.86 GB` checkpoint) shape-only model on GitHub Actions CPU runners (**4 parallel VMs × 6 slots = 24 models/wave**).
+Experimental 4 VMs × 6 slots (24 models/wave) CPU pipeline running **Stability AI's SPAR3D** (`stabilityai/stable-point-aware-3d`) — a single-image feedforward 3D reconstruction model with internal point-cloud backside conditioning and **baked PBR textures** (albedo, roughness, metallic, normal maps).
 
-## How it works
-1. Upload `4×2` turnaround sheets (or single-object images) into `input/`.
-2. The workflow (`Local CPU Heavy 3D (Hunyuan3D-2.1 3.3B)`) starts automatically on push:
-   - Splits pending images evenly across **4 parallel VMs × 6 slots**.
-   - Checks each VM in 2 seconds for **native BF16 CPU** support (exits immediately on slow AMD EPYC 7763 runners and auto-rerolls).
-   - Creates **20 GB swap** (critical for the 6.86 GB `3.3B` model on 16 GB RAM runners).
-   - Auto-crops the clean **`FRONT`** panel from `4×2` sheets (`Hunyuan3D-2.1` is single-view) and removes the background in an isolated subprocess.
-   - Exports verified glTF 2.0 `.glb` files to `download/<name>_hvy21.glb` with **Tamal Mitra** copyright metadata and auto-chains Wave 2+ until `input/` is finished.
+Replaced `tencent/Hunyuan3D-2.1` after live testing proved `2.1` starved free 16 GB GitHub Actions CPUs (`0/24` completed).
 
-## Important notes
-- **Shape only** (no color/PBR texture — `2.1`'s paint model requires NVIDIA CUDA GPU).
-- **Single-view (`FRONT` only)** — rear geometry is inferred by the model.
-- **Much slower than `Hy_3d` (`2mv-turbo`)** — `3.3B` parameters with CFG runs several times slower per model.
-- **Owner & Credits:** All automated commits and exported `.glb` metadata are credited to **Tamal Mitra (`tamalmitra1@gmail.com`)**.
-- **License notice:** Model weights from `tencent/Hunyuan3D-2.1` are governed by the **Tencent Hunyuan Community License**.
+## Required Setup (One-Time)
+
+SPAR3D model weights are **gated** on Hugging Face under the **Stability AI Community License**:
+
+1. Log in to Hugging Face and accept the license at:
+   `https://huggingface.co/stabilityai/stable-point-aware-3d`
+2. Create a **Read** access token at:
+   `https://huggingface.co/settings/tokens`
+3. Add it to this GitHub repository as an Actions secret:
+   `Settings` → `Secrets and variables` → `Actions` → `New repository secret`
+   - Name: `HF_TOKEN`
+   - Value: *(your Hugging Face read token)*
+
+## How It Works
+
+- Drops images (or `4×2` turnaround sheets) into `input/`.
+- Automatically extracts the clean `FRONT` panel from `4×2` sheets.
+- Removes backgrounds with `transparent-background` (InSPyReNet) in an isolated subprocess before loading the ~7.33 GB model.
+- Patches upstream `ClipBasedHeadEstimator.forward` so CPU float32 inference does not crash on `.half()`.
+- Exports validated glTF 2.0 `.glb` files with normals, PBR textures, and Tamal Mitra metadata to `download/<stem>_spar3d.glb`.
+- Splits up to 24 images/wave across 4 parallel VMs × 6 slots with 20 GB swap, portable x86-64 C++ extensions (`texture_baker` & `uv_unwrapper` with `USE_NATIVE_ARCH=0`), incremental rescue, and auto-chained waves.
+
+## Credit
+
+Pipeline & exported asset metadata by **Tamal Mitra** (`tamalmitra1@gmail.com`).

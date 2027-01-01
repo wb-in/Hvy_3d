@@ -1,18 +1,16 @@
-name: Local CPU Heavy 3D (Hunyuan3D-2.1 3.3B)
+name: Hvy_3d — SPAR3D Textured PBR CPU (4x6 = 24/wave)
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
-      - "input/*.png"
-      - "input/*.jpg"
-      - "input/*.jpeg"
-      - "input/*.webp"
+      - "input/**"
+      - "run_hvy3d_cpu.py"
+      - ".github/workflows/local-cpu-hvy3d.yml"
   workflow_dispatch:
     inputs:
       max_parallel:
-        description: "Parallel worker VMs (1-4)"
+        description: "Parallel CPU VMs per wave (1-4)"
         required: false
         type: choice
         default: "4"
@@ -22,7 +20,7 @@ on:
           - "3"
           - "4"
       models_per_vm:
-        description: "Models per VM per wave (6 = 24 models/wave across 4 VMs)"
+        description: "Images assigned per VM slot (1-6)"
         required: false
         type: choice
         default: "6"
@@ -34,51 +32,41 @@ on:
           - "5"
           - "6"
       max_waves:
-        description: "Max auto-chained waves per run"
+        description: "Maximum auto-chained waves"
         required: false
         type: string
         default: "20"
       require_bf16:
-        description: "Require fast native-BF16 CPU (exits in 2s on slow AMD & auto-rerolls)"
+        description: "Only run on fast native-BF16 CPU runners (2s guard)"
         required: false
         type: boolean
         default: true
-      num_inference_steps:
-        description: "Flow-matching steps (15 = fast heavy test, 25-30 = max detail/slow)"
-        required: false
-        type: string
-        default: "15"
-      octree_resolution:
-        description: "Marching cubes grid resolution (320 default, 384 high)"
-        required: false
-        type: string
-        default: "320"
-      guidance_scale:
-        description: "CFG guidance scale (5.0 default)"
-        required: false
-        type: string
-        default: "5.0"
-      dtype:
-        description: "CPU compute dtype"
+      texture_resolution:
+        description: "Baked PBR texture resolution (albedo/roughness/metallic/normal)"
         required: false
         type: choice
-        default: "bfloat16"
+        default: "1024"
         options:
-          - "bfloat16"
-          - "float16"
-          - "float32"
+          - "512"
+          - "1024"
+          - "2048"
+      foreground_ratio:
+        description: "Foreground crop ratio around isolated object (1.0 - 2.0)"
+        required: false
+        type: string
+        default: "1.3"
       crop_sheet_views:
         description: "Auto-crop clean FRONT view from 4x2 turnaround sheets"
         required: false
         type: boolean
         default: true
       remove_bg:
-        description: "Remove background with rembg in isolated subprocess"
+        description: "Remove background with InSPyReNet in isolated subprocess"
         required: false
         type: boolean
         default: true
       force_rebuild:
-        description: "Regenerate *_hvy21.glb even if already in download/"
+        description: "Regenerate *_spar3d.glb even if already in download/"
         required: false
         type: boolean
         default: false
@@ -160,7 +148,7 @@ jobs:
               for p in sorted(inp.iterdir()):
                   if not p.is_file() or p.suffix.lower() not in EXTS:
                       continue
-                  if not force and valid_glb(dl / f"{p.stem}_hvy21.glb"):
+                  if not force and valid_glb(dl / f"{p.stem}_spar3d.glb"):
                       continue
                   pending.append(p.name)
 
@@ -179,7 +167,7 @@ jobs:
                   "files": files,
               })
 
-          print(f"=== Hvy_3d Wave #{wave_num} Plan (max_parallel={max_par}, models_per_vm={per_vm}, wave_cap={wave_cap}) ===")
+          print(f"=== Hvy_3d SPAR3D Wave #{wave_num} Plan (max_parallel={max_par}, models_per_vm={per_vm}, wave_cap={wave_cap}) ===")
           print(f"Total pending in input/: {len(pending)} | This wave: {len(wave_items)} | Remaining after: {len(pending) - len(wave_items)}")
           for s in slots:
               print(f"  Slot #{s['slot']} ({s['artifact']}): {s['count']} -> {s['files']}")
@@ -203,7 +191,9 @@ jobs:
         slot: ${{ fromJSON(needs.plan.outputs.matrix_json) }}
     env:
       HF_HOME: ${{ github.workspace }}/.cache/hf_home
-      U2NET_HOME: ${{ github.workspace }}/.cache/u2net
+      TORCH_HOME: ${{ github.workspace }}/.cache/torch
+      XDG_CACHE_HOME: ${{ github.workspace }}/.cache/xdg
+      ALPHA_CLIP_PATH: ${{ github.workspace }}/.cache/alpha_clip
     steps:
       - name: Fast BF16 CPU check (2s guard against slow AMD runners)
         id: cpu_check
@@ -236,7 +226,18 @@ jobs:
             /*
             !/download/
 
-      - name: Free disk space & create 20GB swap (Anti-OOM for 3.3B model)
+      - name: Verify HF_TOKEN secret is configured (required for gated SPAR3D weights)
+        if: steps.cpu_check.outputs.fast_cpu == 'true'
+        env:
+          HAS_HF_TOKEN: ${{ secrets.HF_TOKEN != '' }}
+        run: |
+          if [ "$HAS_HF_TOKEN" != "true" ]; then
+            echo "::error title=Missing HF_TOKEN secret::stabilityai/stable-point-aware-3d is gated on Hugging Face. Accept the license at https://huggingface.co/stabilityai/stable-point-aware-3d and add HF_TOKEN in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          echo "HF_TOKEN secret is present."
+
+      - name: Free disk space & create 20GB swap (Anti-OOM for SPAR3D)
         if: steps.cpu_check.outputs.fast_cpu == 'true'
         run: |
           set -e
@@ -257,48 +258,66 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Clone Tencent-Hunyuan/Hunyuan3D-2.1 (hy3dshape only)
+      - name: Clone Stability-AI/stable-point-aware-3d
         if: steps.cpu_check.outputs.fast_cpu == 'true'
         run: |
           set -e
-          git clone --depth 1 https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1.git .hy3d21_src
+          rm -rf .spar3d_src
+          git clone --depth 1 https://github.com/Stability-AI/stable-point-aware-3d.git .spar3d_src
+          test -f .spar3d_src/load/tets/160_tets.npz
+          echo "Cloned SPAR3D at $(git -C .spar3d_src rev-parse --short HEAD)"
 
-      - name: Restore cached CPU virtualenv (if available)
+      - name: Restore cached SPAR3D CPU virtualenv
         id: venv_cache
         if: steps.cpu_check.outputs.fast_cpu == 'true'
         uses: actions/cache/restore@v4
         with:
-          path: .hy21_venv
-          key: hvy21-venv-py311-v2
+          path: .spar3d_venv
+          key: spar3d-venv-py311-v1
 
-      - name: Build CPU virtualenv (fallback if cache missing)
+      - name: Build SPAR3D CPU virtualenv & C++ extensions (portable x86-64)
         if: steps.cpu_check.outputs.fast_cpu == 'true' && steps.venv_cache.outputs.cache-hit != 'true'
         run: |
           set -e
-          python3 -m venv .hy21_venv
-          source .hy21_venv/bin/activate
-          pip install --upgrade pip wheel setuptools
-          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install "transformers==4.46.0" diffusers einops opencv-python numpy omegaconf tqdm \
-            trimesh pymeshlab pygltflib scikit-image rembg onnxruntime huggingface_hub safetensors \
-            pyyaml scipy pillow timm accelerate imageio psutil torchmetrics pandas pydantic
+          python3 -m venv .spar3d_venv
+          source .spar3d_venv/bin/activate
+          pip install --no-cache-dir --upgrade "pip<25" "setuptools==69.5.1" wheel ninja
+          pip install --no-cache-dir "torch==2.5.1" "torchvision==0.20.1" \
+            --index-url https://download.pytorch.org/whl/cpu
+          printf 'numpy==1.26.4\ntorch==2.5.1\ntorchvision==0.20.1\n' > /tmp/spar3d_constraints.txt
+          export PIP_CONSTRAINT=/tmp/spar3d_constraints.txt
+          pip install --no-cache-dir \
+            "numpy==1.26.4" "einops==0.7.0" "jaxtyping==0.2.31" "omegaconf==2.3.0" \
+            "transformers==4.42.3" "loralib==0.1.2" "trimesh==4.4.1" \
+            "huggingface-hub==0.23.4" "transparent-background==1.3.3" \
+            "pillow" "tqdm" "safetensors" "pyyaml" "ftfy" "regex"
+          pip install --no-cache-dir --no-build-isolation \
+            "git+https://github.com/openai/CLIP.git" \
+            "git+https://github.com/SunzeY/AlphaCLIP.git"
+          USE_CUDA=0 USE_METAL=0 USE_NATIVE_ARCH=0 pip install --no-cache-dir --no-build-isolation --no-deps \
+            ./.spar3d_src/texture_baker ./.spar3d_src/uv_unwrapper
+          python -c "import torch, numpy, trimesh, transformers, einops, omegaconf, jaxtyping, loralib, clip, alpha_clip, transparent_background, texture_baker, uv_unwrapper; print('SPAR3D deps OK:', torch.__version__, numpy.__version__)"
+          mkdir -p ~/.transparent-background .cache/spar3d_models .cache/hf_home .cache/alpha_clip .cache/torch
 
-      - name: Save CPU virtualenv cache (Slot #1 only)
+      - name: Save CPU virtualenv cache (Slot 1 only)
         if: steps.cpu_check.outputs.fast_cpu == 'true' && steps.venv_cache.outputs.cache-hit != 'true' && matrix.slot.slot == 1
         uses: actions/cache/save@v4
         with:
-          path: .hy21_venv
-          key: hvy21-venv-py311-v2
+          path: .spar3d_venv
+          key: spar3d-venv-py311-v1
 
-      - name: Restore cached Hunyuan3D-2.1 shape weights (~6.86 GB)
+      - name: Restore cached SPAR3D weights (~7.33 GB + AlphaCLIP + InSPyReNet + DINOv2)
         id: w_cache
         if: steps.cpu_check.outputs.fast_cpu == 'true'
         uses: actions/cache/restore@v4
         with:
           path: |
-            .cache/hy3d21_models
-            .cache/u2net
-          key: hvy21-weights-v1
+            .cache/spar3d_models
+            .cache/hf_home
+            .cache/alpha_clip
+            .cache/torch
+            ~/.transparent-background
+          key: spar3d-weights-v1
 
       - name: Isolate assigned slot images for this VM
         if: steps.cpu_check.outputs.fast_cpu == 'true'
@@ -319,33 +338,30 @@ jobs:
           print(f"Isolated {len(slot['files'])} image(s) for Slot #{slot['slot']}: {slot['files']}")
           PY
 
-      - name: Generate assigned batch with Hunyuan3D-2.1 Heavy (graceful 150m cap)
+      - name: Generate assigned batch with SPAR3D PBR (graceful 150m cap)
         if: steps.cpu_check.outputs.fast_cpu == 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           INPUT_DIR: /tmp/hvy_worker_in
           OUTPUT_DIR: /tmp/hvy_worker_out
-          HY21_SRC: .hy3d21_src
-          HY21_CACHE: .cache/hy3d21_models
+          SPAR3D_SRC: .spar3d_src
+          SPAR3D_CACHE: .cache/spar3d_models
           RESUME_STATE: /tmp/hvy_worker_out/slot_state.json
-          RAW_STEPS: ${{ inputs.num_inference_steps }}
-          RAW_OCTREE: ${{ inputs.octree_resolution }}
-          RAW_GUIDANCE: ${{ inputs.guidance_scale }}
-          RAW_DTYPE: ${{ inputs.dtype }}
+          RAW_TEX_RES: ${{ inputs.texture_resolution }}
+          RAW_FG_RATIO: ${{ inputs.foreground_ratio }}
           RAW_CROP: ${{ inputs.crop_sheet_views }}
           RAW_RMBG: ${{ inputs.remove_bg }}
         run: |
           mkdir -p /tmp/hvy_worker_out
-          export NUM_INFERENCE_STEPS="${RAW_STEPS:-15}"
-          export OCTREE_RESOLUTION="${RAW_OCTREE:-320}"
-          export GUIDANCE_SCALE="${RAW_GUIDANCE:-5.0}"
-          export DTYPE="${RAW_DTYPE:-bfloat16}"
+          export SPAR3D_USE_CPU="1"
+          export TEXTURE_RESOLUTION="${RAW_TEX_RES:-1024}"
+          export FOREGROUND_RATIO="${RAW_FG_RATIO:-1.3}"
           if [ "$RAW_CROP" = "false" ]; then export CROP_SHEET_VIEWS="false"; else export CROP_SHEET_VIEWS="true"; fi
           if [ "$RAW_RMBG" = "false" ]; then export REMOVE_BG="false"; else export REMOVE_BG="true"; fi
           export FORCE_REBUILD="true"
           export PYTHONUNBUFFERED="1"
           export KMP_DUPLICATE_LIB_OK="TRUE"
-          source .hy21_venv/bin/activate
+          source .spar3d_venv/bin/activate
           lscpu | grep -iE "model name|cpu\(s\):|bf16|avx512" || true
           set +e
           timeout --signal=TERM 150m python -u run_hvy3d_cpu.py
@@ -357,14 +373,17 @@ jobs:
             echo "WARNING: Worker exited with code $RC; rescuing any completed GLBs!"
           fi
 
-      - name: Save model weights cache (Slot #1 only)
+      - name: Save model weights cache (Slot 1 only)
         if: steps.cpu_check.outputs.fast_cpu == 'true' && steps.w_cache.outputs.cache-hit != 'true' && matrix.slot.slot == 1
         uses: actions/cache/save@v4
         with:
           path: |
-            .cache/hy3d21_models
-            .cache/u2net
-          key: hvy21-weights-v1
+            .cache/spar3d_models
+            .cache/hf_home
+            .cache/alpha_clip
+            .cache/torch
+            ~/.transparent-background
+          key: spar3d-weights-v1
 
       - name: Validate generated GLBs & write slot report
         if: always()
@@ -399,7 +418,7 @@ jobs:
           valid = []
           missing = []
           for name in slot["files"]:
-              glb = out_dir / f"{Path(name).stem}_hvy21.glb"
+              glb = out_dir / f"{Path(name).stem}_spar3d.glb"
               if valid_glb(glb):
                   valid.append(glb.name)
               else:
@@ -426,7 +445,7 @@ jobs:
           name: ${{ matrix.slot.artifact }}
           retention-days: 14
           path: |
-            /tmp/hvy_worker_out/*_hvy21.glb
+            /tmp/hvy_worker_out/*_spar3d.glb
             /tmp/hvy_worker_out/slot_report.json
           if-no-files-found: ignore
 
@@ -488,7 +507,7 @@ jobs:
                   slow_skipped_slots += 1
                   print(f"[collect] Slot #{slot['slot']} skipped slow CPU ({rep.get('cpuModel', 'unknown')}).")
               for fname in slot["files"]:
-                  glb_name = f"{Path(fname).stem}_hvy21.glb"
+                  glb_name = f"{Path(fname).stem}_spar3d.glb"
                   src = sdir / glb_name
                   if valid_glb(src):
                       dst = dl / glb_name
@@ -499,14 +518,13 @@ jobs:
                       failed.append(fname)
                       print(f"[collect] MISSING/PENDING {fname} (slot #{slot['slot']})")
 
-          # Rebuild download/models.json index
           models = []
-          for p in sorted(dl.glob("*_hvy21.glb")):
+          for p in sorted(dl.glob("*_spar3d.glb")):
               if valid_glb(p):
                   models.append({
                       "file": p.name,
                       "size_bytes": p.stat().st_size,
-                      "model": "tencent/Hunyuan3D-2.1 (3.3B shape)",
+                      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)",
                   })
           (dl / "models.json").write_text(json.dumps({"count": len(models), "models": models}, indent=2) + "\n", encoding="utf-8")
 
@@ -530,7 +548,7 @@ jobs:
             echo "[collect] No new GLBs to commit."
             exit 0
           fi
-          git commit -m "Add Wave ${{ needs.plan.outputs.wave_num }} Hunyuan3D-2.1 heavy (3.3B) GLBs"
+          git commit -m "Add Wave ${{ needs.plan.outputs.wave_num }} SPAR3D textured PBR GLBs"
           for i in 1 2 3; do
             if git push origin main; then break; fi
             git pull --rebase origin main
@@ -548,10 +566,8 @@ jobs:
           IN_MODELS_PER_VM: ${{ inputs.models_per_vm || '6' }}
           IN_MAX_WAVES: ${{ inputs.max_waves || '20' }}
           IN_REQUIRE_BF16: ${{ format('{0}', inputs.require_bf16) == 'false' && 'false' || 'true' }}
-          IN_STEPS: ${{ inputs.num_inference_steps || '15' }}
-          IN_OCTREE: ${{ inputs.octree_resolution || '320' }}
-          IN_GUIDANCE: ${{ inputs.guidance_scale || '5.0' }}
-          IN_DTYPE: ${{ inputs.dtype || 'bfloat16' }}
+          IN_TEX_RES: ${{ inputs.texture_resolution || '1024' }}
+          IN_FG_RATIO: ${{ inputs.foreground_ratio || '1.3' }}
           IN_CROP: ${{ format('{0}', inputs.crop_sheet_views) == 'false' && 'false' || 'true' }}
           IN_RMBG: ${{ format('{0}', inputs.remove_bg) == 'false' && 'false' || 'true' }}
         run: |
@@ -589,7 +605,7 @@ jobs:
           dl = Path("download")
           remaining = [
               p.name for p in sorted(inp.iterdir())
-              if p.is_file() and p.suffix.lower() in exts and not valid_glb(dl / f"{p.stem}_hvy21.glb")
+              if p.is_file() and p.suffix.lower() in exts and not valid_glb(dl / f"{p.stem}_spar3d.glb")
           ] if inp.exists() else []
 
           print(f"[auto-chain] madeProgress={made_progress}, slowSkippedSlots={slow_skipped_slots}, remaining={len(remaining)}, wave={attempt + 1}/{max_waves}, rerolls={rerolls}/6")
@@ -615,10 +631,8 @@ jobs:
               "-f", f"models_per_vm={os.environ['IN_MODELS_PER_VM']}",
               "-f", f"max_waves={max_waves}",
               "-f", f"require_bf16={os.environ['IN_REQUIRE_BF16']}",
-              "-f", f"num_inference_steps={os.environ['IN_STEPS']}",
-              "-f", f"octree_resolution={os.environ['IN_OCTREE']}",
-              "-f", f"guidance_scale={os.environ['IN_GUIDANCE']}",
-              "-f", f"dtype={os.environ['IN_DTYPE']}",
+              "-f", f"texture_resolution={os.environ['IN_TEX_RES']}",
+              "-f", f"foreground_ratio={os.environ['IN_FG_RATIO']}",
               "-f", f"crop_sheet_views={os.environ['IN_CROP']}",
               "-f", f"remove_bg={os.environ['IN_RMBG']}",
               "-f", "force_rebuild=false",
