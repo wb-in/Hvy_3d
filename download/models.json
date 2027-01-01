@@ -1,5 +1,5 @@
 {
-  "count": 22,
+  "count": 24,
   "models": [
     {
       "file": "254_wpn_knight_halberd_4x2_spar3d.glb",
@@ -19,6 +19,11 @@
     {
       "file": "261_wpn_bone_scythe_4x2_spar3d.glb",
       "size_bytes": 476680,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "274_wpn_spellbook_grimoire_4x2_spar3d.glb",
+      "size_bytes": 1031308,
       "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
     },
     {
@@ -74,6 +79,11 @@
     {
       "file": "309_env_tree_mushroom_canopy_4x2_spar3d.glb",
       "size_bytes": 1196960,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "311_env_rock_granite_boulder_4x2_spar3d.glb",
+      "size_bytes": 998596,
       "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
     },
     {
