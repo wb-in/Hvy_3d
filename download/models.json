@@ -1,5 +1,5 @@
 {
-  "count": 15,
+  "count": 17,
   "models": [
     {
       "file": "257_wpn_recurve_bow_4x2_spar3d.glb",
@@ -29,6 +29,11 @@
     {
       "file": "291_env_tree_ancient_oak_4x2_spar3d.glb",
       "size_bytes": 1441464,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "292_env_tree_silver_birch_4x2_spar3d.glb",
+      "size_bytes": 1403888,
       "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
     },
     {
@@ -64,6 +69,11 @@
     {
       "file": "320_env_rock_natural_arch_4x2_spar3d.glb",
       "size_bytes": 792324,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "321_env_rock_basalt_columns_4x2_spar3d.glb",
+      "size_bytes": 1090692,
       "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
     },
     {
