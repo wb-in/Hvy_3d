@@ -192,7 +192,7 @@ jobs:
           PY
 
   worker:
-    name: Wave ${{ needs.plan.outputs.wave_num }} VM #${{ matrix.slot.slot }} (${{ matrix.slot.label }})
+    name: Wave ${{ needs.plan.outputs.wave_num }} VM-${{ matrix.slot.slot }} (${{ matrix.slot.label }})
     needs: plan
     if: needs.plan.outputs.has_pending == 'true'
     runs-on: ubuntu-latest
@@ -269,7 +269,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .hy21_venv
-          key: hvy21-venv-py311-v1
+          key: hvy21-venv-py311-v2
 
       - name: Build CPU virtualenv (fallback if cache missing)
         if: steps.cpu_check.outputs.fast_cpu == 'true' && steps.venv_cache.outputs.cache-hit != 'true'
@@ -281,14 +281,14 @@ jobs:
           pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install "transformers==4.46.0" diffusers einops opencv-python numpy omegaconf tqdm \
             trimesh pymeshlab pygltflib scikit-image rembg onnxruntime huggingface_hub safetensors \
-            pyyaml scipy pillow
+            pyyaml scipy pillow timm accelerate imageio psutil torchmetrics pandas pydantic
 
       - name: Save CPU virtualenv cache (Slot #1 only)
         if: steps.cpu_check.outputs.fast_cpu == 'true' && steps.venv_cache.outputs.cache-hit != 'true' && matrix.slot.slot == 1
         uses: actions/cache/save@v4
         with:
           path: .hy21_venv
-          key: hvy21-venv-py311-v1
+          key: hvy21-venv-py311-v2
 
       - name: Restore cached Hunyuan3D-2.1 shape weights (~6.86 GB)
         id: w_cache
