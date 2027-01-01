@@ -1,6 +1,11 @@
 {
-  "count": 20,
+  "count": 22,
   "models": [
+    {
+      "file": "254_wpn_knight_halberd_4x2_spar3d.glb",
+      "size_bytes": 376872,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
     {
       "file": "257_wpn_recurve_bow_4x2_spar3d.glb",
       "size_bytes": 398700,
@@ -59,6 +64,11 @@
     {
       "file": "301_env_tree_coconut_palm_4x2_spar3d.glb",
       "size_bytes": 716692,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "306_env_tree_dead_gnarled_4x2_spar3d.glb",
+      "size_bytes": 747652,
       "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
     },
     {
