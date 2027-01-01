@@ -1,0 +1,6 @@
+.hy21_venv/
+.hy3d21_src/
+.cache/
+__pycache__/
+*.pyc
+/tmp/
