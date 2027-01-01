@@ -1,5 +1,5 @@
 {
-  "count": 17,
+  "count": 20,
   "models": [
     {
       "file": "257_wpn_recurve_bow_4x2_spar3d.glb",
@@ -14,6 +14,11 @@
     {
       "file": "261_wpn_bone_scythe_4x2_spar3d.glb",
       "size_bytes": 476680,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "280_wpn_dawnlight_greatsword_4x2_spar3d.glb",
+      "size_bytes": 344140,
       "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
     },
     {
@@ -34,6 +39,11 @@
     {
       "file": "292_env_tree_silver_birch_4x2_spar3d.glb",
       "size_bytes": 1403888,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "293_env_tree_autumn_maple_4x2_spar3d.glb",
+      "size_bytes": 1756616,
       "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
     },
     {
@@ -74,6 +84,11 @@
     {
       "file": "321_env_rock_basalt_columns_4x2_spar3d.glb",
       "size_bytes": 1090692,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "323_env_rock_crystal_vein_4x2_spar3d.glb",
+      "size_bytes": 942164,
       "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
     },
     {
