@@ -1,4 +1,35 @@
 {
-  "count": 0,
-  "models": []
+  "count": 6,
+  "models": [
+    {
+      "file": "261_wpn_bone_scythe_4x2_spar3d.glb",
+      "size_bytes": 476680,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "290_env_forest_goddess_statue_4x2_spar3d.glb",
+      "size_bytes": 618632,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "295_env_tree_cherry_blossom_4x2_spar3d.glb",
+      "size_bytes": 1127876,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "309_env_tree_mushroom_canopy_4x2_spar3d.glb",
+      "size_bytes": 1196960,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "320_env_rock_natural_arch_4x2_spar3d.glb",
+      "size_bytes": 792324,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "327_env_wood_hollow_stump_4x2_spar3d.glb",
+      "size_bytes": 665728,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    }
+  ]
 }
