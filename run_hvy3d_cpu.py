@@ -236,7 +236,7 @@ def export_glb_atomic(mesh, out_path: Path) -> None:
                 pass
 
 
-def remove_bg_batch_isolated(items: list[tuple[Path, Path]], crop_ratio: float) -> None:
+def remove_bg_batch_isolated(items: list[tuple[Path, Path]], crop_ratio: float, spar3d_src: Path) -> None:
     """Run transparent-background (InSPyReNet) + foreground_crop in a separate subprocess
     so its RAM is completely released before loading the ~7.33 GB SPAR3D model.
     """
@@ -263,7 +263,10 @@ for entry in items:
     rgba.save(entry["dst"], format="PNG")
     print(f"  [rembg] OK -> {entry['dst']} ({rgba.size[0]}x{rgba.size[1]})", flush=True)
 """
-    subprocess.run([sys.executable, "-c", code, json.dumps(manifest), str(crop_ratio)], check=True)
+    env = os.environ.copy()
+    prev_pp = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{spar3d_src.resolve()}:{prev_pp}" if prev_pp else str(spar3d_src.resolve())
+    subprocess.run([sys.executable, "-c", code, json.dumps(manifest), str(crop_ratio)], check=True, env=env)
 
 
 def download_weights(cache_dir: Path, token: str | None) -> Path:
@@ -479,7 +482,7 @@ def main() -> int:
     if rgb_items:
         print(f"[prep] Running isolated InSPyReNet background removal for {len(rgb_items)} image(s)...", flush=True)
         t_rm = time.time()
-        remove_bg_batch_isolated(rgb_items, crop_ratio=foreground_ratio)
+        remove_bg_batch_isolated(rgb_items, crop_ratio=foreground_ratio, spar3d_src=spar3d_src)
         for rgb_tmp, _ in rgb_items:
             rgb_tmp.unlink(missing_ok=True)
         print(f"[prep] Background removal finished in {time.time() - t_rm:.1f}s (RSS: {rss_gb():.2f} GB).", flush=True)

@@ -317,7 +317,7 @@ jobs:
             .cache/alpha_clip
             .cache/torch
             ~/.transparent-background
-          key: spar3d-weights-v1
+          key: spar3d-weights-v2
 
       - name: Isolate assigned slot images for this VM
         if: steps.cpu_check.outputs.fast_cpu == 'true'
@@ -374,7 +374,7 @@ jobs:
           fi
 
       - name: Save model weights cache (Slot 1 only)
-        if: steps.cpu_check.outputs.fast_cpu == 'true' && steps.w_cache.outputs.cache-hit != 'true' && matrix.slot.slot == 1
+        if: steps.cpu_check.outputs.fast_cpu == 'true' && steps.w_cache.outputs.cache-hit != 'true' && matrix.slot.slot == 1 && hashFiles('.cache/spar3d_models/stable-point-aware-3d/model.safetensors') != ''
         uses: actions/cache/save@v4
         with:
           path: |
@@ -383,7 +383,7 @@ jobs:
             .cache/alpha_clip
             .cache/torch
             ~/.transparent-background
-          key: spar3d-weights-v1
+          key: spar3d-weights-v2
 
       - name: Validate generated GLBs & write slot report
         if: always()
