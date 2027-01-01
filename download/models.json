@@ -1,9 +1,24 @@
 {
-  "count": 6,
+  "count": 15,
   "models": [
+    {
+      "file": "257_wpn_recurve_bow_4x2_spar3d.glb",
+      "size_bytes": 398700,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "260_wpn_sunburst_warhammer_4x2_spar3d.glb",
+      "size_bytes": 391760,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
     {
       "file": "261_wpn_bone_scythe_4x2_spar3d.glb",
       "size_bytes": 476680,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "288_wpn_caged_lantern_flail_4x2_spar3d.glb",
+      "size_bytes": 470460,
       "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
     },
     {
@@ -12,8 +27,23 @@
       "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
     },
     {
+      "file": "291_env_tree_ancient_oak_4x2_spar3d.glb",
+      "size_bytes": 1441464,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
       "file": "295_env_tree_cherry_blossom_4x2_spar3d.glb",
       "size_bytes": 1127876,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "298_env_tree_snow_spruce_4x2_spar3d.glb",
+      "size_bytes": 1230872,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "301_env_tree_coconut_palm_4x2_spar3d.glb",
+      "size_bytes": 716692,
       "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
     },
     {
@@ -22,8 +52,23 @@
       "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
     },
     {
+      "file": "312_env_rock_mossy_boulder_4x2_spar3d.glb",
+      "size_bytes": 893956,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "314_env_rock_sandstone_mesa_4x2_spar3d.glb",
+      "size_bytes": 803224,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
       "file": "320_env_rock_natural_arch_4x2_spar3d.glb",
       "size_bytes": 792324,
+      "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
+    },
+    {
+      "file": "325_env_rock_standing_menhir_4x2_spar3d.glb",
+      "size_bytes": 732556,
       "model": "stabilityai/stable-point-aware-3d (SPAR3D PBR)"
     },
     {
