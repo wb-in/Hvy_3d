@@ -1,0 +1,204 @@
+name: Diagnostic — SPAR3D 3/4 View vs Official Example
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  depth_test:
+    name: Depth Test (${{ matrix.case.id }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        case:
+          - id: 311_boulder_3q
+            src: input/311_env_rock_granite_boulder_4x2.png
+            crop: "344x310+688+410"
+          - id: 291_oak_3q
+            src: input/291_env_tree_ancient_oak_4x2.png
+            crop: "344x312+688+408"
+          - id: official_stylized_rocks
+            src: .spar3d_src/demo_files/examples/stylized-rocks.png
+            crop: "none"
+    env:
+      HF_HOME: ${{ github.workspace }}/.cache/hf_home
+      TORCH_HOME: ${{ github.workspace }}/.cache/torch
+      XDG_CACHE_HOME: ${{ github.workspace }}/.cache/xdg
+      ALPHA_CLIP_PATH: ${{ github.workspace }}/.cache/alpha_clip
+    steps:
+      - name: Fast BF16 CPU check
+        id: cpu_check
+        run: |
+          CPU_MODEL=$(grep -m1 "model name" /proc/cpuinfo | cut -d: -f2- | xargs || echo "unknown")
+          echo "CPU: $CPU_MODEL"
+          if grep -qiE "avx512_bf16|amx_bf16" /proc/cpuinfo; then
+            echo "fast_cpu=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fast_cpu=false" >> "$GITHUB_OUTPUT"
+            echo "Slow CPU — exiting early."
+          fi
+
+      - name: Checkout repository
+        if: steps.cpu_check.outputs.fast_cpu == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/download/
+
+      - name: Free disk & 20GB swap
+        if: steps.cpu_check.outputs.fast_cpu == 'true'
+        run: |
+          set -e
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          if [ ! -f /swapfile_hvy ]; then
+            sudo fallocate -l 20G /swapfile_hvy || sudo dd if=/dev/zero of=/swapfile_hvy bs=1M count=20480 status=none
+            sudo chmod 600 /swapfile_hvy && sudo mkswap /swapfile_hvy && sudo swapon /swapfile_hvy
+          fi
+
+      - name: Set up Python 3.11
+        if: steps.cpu_check.outputs.fast_cpu == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Clone SPAR3D
+        if: steps.cpu_check.outputs.fast_cpu == 'true'
+        run: |
+          rm -rf .spar3d_src
+          git clone --depth 1 https://github.com/Stability-AI/stable-point-aware-3d.git .spar3d_src
+
+      - name: Restore venv cache
+        if: steps.cpu_check.outputs.fast_cpu == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .spar3d_venv
+          key: spar3d-venv-py311-v1
+
+      - name: Restore weights cache
+        if: steps.cpu_check.outputs.fast_cpu == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .cache/spar3d_models
+            .cache/hf_home
+            .cache/alpha_clip
+            .cache/torch
+            ~/.transparent-background
+          key: spar3d-weights-v2
+
+      - name: Run single diagnostic & print pc_cond + mesh extents
+        if: steps.cpu_check.outputs.fast_cpu == 'true'
+        env:
+          CASE_ID: ${{ matrix.case.id }}
+          CASE_SRC: ${{ matrix.case.src }}
+          CASE_CROP: ${{ matrix.case.crop }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          set -e
+          source .spar3d_venv/bin/activate
+          export SPAR3D_USE_CPU=1 PYTHONUNBUFFERED=1 KMP_DUPLICATE_LIB_OK=TRUE
+          python - <<'PY'
+          import json, os, pathlib, sys, time
+          import numpy as np
+          from PIL import Image
+          import torch
+
+          case_id = os.environ["CASE_ID"]
+          src = pathlib.Path(os.environ["CASE_SRC"])
+          crop_spec = os.environ["CASE_CROP"]
+          out = pathlib.Path("/tmp/diag_out")
+          out.mkdir(parents=True, exist_ok=True)
+          spar3d_src = pathlib.Path(".spar3d_src").resolve()
+          sys.path.insert(0, str(spar3d_src))
+          sys.path.insert(0, str(pathlib.Path(".").resolve()))
+
+          raw = Image.open(src).convert("RGBA")
+          if crop_spec != "none":
+              wh, x_s, y_s = crop_spec.split("+")
+              cw, ch = [int(v) for v in wh.split("x")]
+              x0, y0 = int(x_s), int(y_s)
+              panel = raw.crop((x0, y0, x0 + cw, y0 + ch)).convert("RGB")
+              arr = np.asarray(panel, dtype=np.float32)
+              bg = np.median(arr[:4, :, :].reshape(-1, 3), axis=0)
+              side = int(max(cw, ch) * 1.12)
+              canvas = Image.new("RGB", (side, side), (int(bg[0]), int(bg[1]), int(bg[2])))
+              canvas.paste(panel, ((side - cw) // 2, (side - ch) // 2))
+              # Upscale gently to 512px to match SPAR3D's typical input size
+              canvas = canvas.resize((512, 512), Image.Resampling.LANCZOS)
+              rgba_in = out / "pre_rembg.png"
+              canvas.save(rgba_in)
+          else:
+              rgba_in = out / "pre_rembg.png"
+              raw.save(rgba_in)
+
+          from transparent_background import Remover
+          from spar3d.utils import foreground_crop, remove_background
+          from spar3d.system import SPAR3D
+          from run_hvy3d_cpu import patch_clip_estimator_cpu_dtype, download_weights
+
+          im = Image.open(rgba_in).convert("RGBA")
+          remover = Remover(device="cpu")
+          rgba = remove_background(im, remover)
+          rgba = foreground_crop(rgba, crop_ratio=1.3)
+          rgba.save(out / "input.png")
+          del remover
+
+          local_root = download_weights(pathlib.Path(".cache/spar3d_models"), os.environ.get("HF_TOKEN") or None)
+          patch_clip_estimator_cpu_dtype()
+          link = spar3d_src / ".weights_link"
+          if link.is_symlink() or link.exists():
+              link.unlink()
+          link.symlink_to(local_root.resolve())
+
+          prev = pathlib.Path.cwd()
+          os.chdir(spar3d_src)
+          try:
+              model = SPAR3D.from_pretrained(".weights_link", config_name="config.yaml", weight_name="model.safetensors", low_vram_mode=False)
+              model.to("cpu")
+              model.eval()
+          finally:
+              os.chdir(prev)
+
+          t0 = time.time()
+          with torch.no_grad():
+              mesh, glob_dict = model.run_image(rgba, bake_resolution=1024, remesh="none", vertex_count=-1, return_points=True)
+          dt = time.time() - t0
+
+          pc = glob_dict["point_clouds"][0]
+          pmin, pmax = pc.vertices.min(axis=0), pc.vertices.max(axis=0)
+          pext = pmax - pmin
+          mmin, mmax = mesh.vertices.min(axis=0), mesh.vertices.max(axis=0)
+          mext = mmax - mmin
+          report = {
+              "case": case_id,
+              "seconds": round(dt, 1),
+              "verts": int(len(mesh.vertices)),
+              "faces": int(len(mesh.faces)),
+              "pc_extents": [round(float(v), 3) for v in pext],
+              "pc_min_over_max": round(float(pext.min() / max(pext.max(), 1e-6)), 3),
+              "mesh_extents": [round(float(v), 3) for v in mext],
+              "mesh_z_over_max": round(float(mext[2] / max(mext.max(), 1e-6)), 3),
+              "mesh_min_over_max": round(float(mext.min() / max(mext.max(), 1e-6)), 3),
+          }
+          print("DIAG_REPORT:", json.dumps(report), flush=True)
+          (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+          mesh.export(str(out / f"{case_id}.glb"), file_type="glb", include_normals=True)
+          pc.export(str(out / f"{case_id}_points.ply"))
+          PY
+
+      - name: Upload diagnostic artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diag-${{ matrix.case.id }}
+          retention-days: 7
+          path: /tmp/diag_out/*
+          if-no-files-found: ignore
